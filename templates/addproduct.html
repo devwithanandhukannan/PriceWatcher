@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container py-5">
+  <h2 class="mb-4 text-center">Add a Product to Track</h2>
+
+  <div class="row justify-content-center">
+    <div class="col-md-6">
+      <div class="card shadow-sm p-4">
+        <form method="POST" action="{{ url_for('addproduct') }}">
+          <div class="mb-3">
+            <label for="product_name" class="form-label">Product Name</label>
+            <input type="text" class="form-control" id="product_name" name="product_name" placeholder="Enter product name" required>
+          </div>
+
+          <div class="mb-3">
+            <label for="product_url" class="form-label">Product URL</label>
+            <input type="url" class="form-control" id="product_url" name="product_url" placeholder="https://www.amazon.in/example-product" required>
+          </div>
+
+          <div class="mb-3">
+            <label for="desired_price" class="form-label">Desired Price (₹)</label>
+            <input type="number" class="form-control" id="desired_price" name="desired_price" placeholder="Enter your target price" required>
+          </div>
+
+          <button type="submit" class="btn btn-primary w-100">Track Product</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

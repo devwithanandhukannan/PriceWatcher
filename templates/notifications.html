@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container py-4">
+  <h2 class="mb-4">Price Monitoring Dashboard</h2>
+  
+  <!-- Price Drops Section -->
+  {% if price_drops %}
+    <h3 class="text-success mb-3">🎉 Price Drops Detected!</h3>
+    <div class="list-group mb-4">
+      {% for drop in price_drops %}
+      <div class="list-group-item list-group-item-success">
+        <h5>{{ drop.name }}</h5>
+        <p class="mb-2">
+          <strong class="text-success">✅ Price dropped!</strong><br>
+          Previous Price: <span class="text-muted text-decoration-line-through">₹{{ "%.2f"|format(drop.previous_price) }}</span><br>
+          <strong>Current Price: ₹{{ "%.2f"|format(drop.current_price) }}</strong><br>
+          <span class="text-success">You save: ₹{{ "%.2f"|format(drop.drop_amount) }} ({{ "%.1f"|format(drop.drop_percentage) }}% off!)</span><br>
+          Target Price: ₹{{ "%.2f"|format(drop.desired_price) }}
+        </p>
+        <a href="{{ drop.url }}" target="_blank" class="btn btn-sm btn-success">Buy Now</a>
+      </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+  
+  <!-- Target Reached Section -->
+  {% if target_reached %}
+    <h3 class="text-primary mb-3">🎯 Target Prices Reached!</h3>
+    <div class="list-group mb-4">
+      {% for target in target_reached %}
+      <div class="list-group-item list-group-item-primary">
+        <h5>{{ target.name }}</h5>
+        <p class="mb-2">
+          <strong class="text-primary">🎯 Target reached!</strong><br>
+          Current Price: <strong>₹{{ "%.2f"|format(target.current_price) }}</strong><br>
+          Your Target: ₹{{ "%.2f"|format(target.desired_price) }}
+        </p>
+        <a href="{{ target.url }}" target="_blank" class="btn btn-sm btn-primary">Buy Now</a>
+      </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+  
+  <!-- All Products Status -->
+  <h3 class="mb-3">All Tracked Products</h3>
+  {% if all_products %}
+    <div class="list-group">
+      {% for product in all_products %}
+      <div class="list-group-item 
+          {% if product.price_dropped %}list-group-item-success
+          {% elif product.reached_target %}list-group-item-primary
+          {% elif product.price_increased %}list-group-item-warning
+          {% endif %}">
+        <h5>{{ product.name }}</h5>
+        <p class="mb-2">
+          Current Price: <strong>₹{{ "%.2f"|format(product.current_price) }}</strong><br>
+          Your Target: ₹{{ "%.2f"|format(product.desired_price) }}<br>
+          
+          {% if product.is_first_check %}
+            <span class="text-info">📊 First time checking this product</span>
+          {% elif product.price_dropped %}
+            <span class="text-success">📉 Price dropped by ₹{{ "%.2f"|format(product.drop_amount) }} ({{ "%.1f"|format(product.drop_percentage) }}%)</span>
+          {% elif product.price_increased %}
+            <span class="text-warning">📈 Price increased by ₹{{ "%.2f"|format(product.increase_amount) }} ({{ "%.1f"|format(product.increase_percentage) }}%)</span>
+          {% else %}
+            <span class="text-muted">➡️ No price change</span>
+          {% endif %}
+          
+          {% if not product.reached_target %}
+            {% set difference = product.current_price - product.desired_price %}
+            <br><small class="text-muted">Price needs to drop by ₹{{ "%.2f"|format(difference) }} to reach target</small>
+          {% endif %}
+        </p>
+        <a href="{{ product.url }}" target="_blank" class="btn btn-sm btn-outline-primary">View Product</a>
+      </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p>No products being tracked. <a href="{{ url_for('addproduct') }}">Add some products</a> to start monitoring prices!</p>
+  {% endif %}
+  
+  <div class="mt-4">
+    <a href="{{ url_for('trackingdetails') }}" class="btn btn-secondary">Manage Products</a>
+    <a href="{{ url_for('dashboard') }}" class="btn btn-outline-secondary">Back to Dashboard</a>
+  </div>
+</div>
+{% endblock %}

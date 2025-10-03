@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container-fluid py-4">
+    <div class="row">
+        <div class="col-md-10 mx-auto">
+            <div class="card">
+                <div class="card-header bg-success text-white">
+                    <h4 class="mb-0">📊 Bulk Notification Results</h4>
+                    <small>Completed at: {{ results.timestamp }}</small>
+                </div>
+                <div class="card-body">
+                    <!-- Summary -->
+                    <div class="row mb-4">
+                        <div class="col-md-4">
+                            <div class="alert alert-success text-center">
+                                <h3>{{ results.price_drops|length }}</h3>
+                                <p class="mb-0">Price Drops Found</p>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="alert alert-info text-center">
+                                <h3>{{ results.users_notified|length }}</h3>
+                                <p class="mb-0">Users Notified</p>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="alert alert-warning text-center">
+                                <h3>{{ results.errors|length }}</h3>
+                                <p class="mb-0">Errors</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Price Drops Details -->
+                    {% if results.price_drops %}
+                    <h5>Price Drops Detected & Notified:</h5>
+                    <div class="table-responsive">
+                        <table class="table table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Product</th>
+                                    <th>User</th>
+                                    <th>Current Price</th>
+                                    <th>Target Price</th>
+                                    <th>Savings</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for drop in results.price_drops %}
+                                <tr>
+                                    <td>{{ drop.product_name }}</td>
+                                    <td>{{ drop.user_email }}</td>
+                                    <td class="text-success">
+                                        <strong>₹{{ "%.2f"|format(drop.current_price) }}</strong>
+                                    </td>
+                                    <td>₹{{ "%.2f"|format(drop.desired_price) }}</td>
+                                    <td class="text-danger">
+                                        ₹{{ "%.2f"|format(drop.savings) }} 
+                                        ({{ "%.1f"|format(drop.percentage) }}%)
+                                    </td>
+                                    <td>
+                                        <a href="{{ drop.product_url }}" target="_blank" class="btn btn-sm btn-primary">
+                                            View Product
+                                        </a>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="alert alert-info">
+                        No products found with prices at or below target prices.
+                    </div>
+                    {% endif %}
+                    
+                    <!-- Users Notified -->
+                    {% if results.users_notified %}
+                    <h5 class="mt-4">Users Notified:</h5>
+                    <div class="alert alert-light">
+                        {% for user in results.users_notified %}
+                            <span class="badge bg-primary me-2">{{ user }}</span>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                    
+                    <!-- Errors -->
+                    {% if results.errors %}
+                    <h5 class="mt-4">Errors Encountered:</h5>
+                    <div class="alert alert-danger">
+                        <ul class="mb-0">
+                            {% for error in results.errors %}
+                            <li>{{ error }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                    {% endif %}
+                    
+                    <!-- Actions -->
+                    <div class="mt-4 text-center">
+                        <a href="{{ url_for('admin_notify') }}" class="btn btn-primary">
+                            Run Another Check
+                        </a>
+                        <a href="{{ url_for('admin_dashboard') }}" class="btn btn-secondary">
+                            Back to Dashboard
+                        </a>
+                        <a href="{{ url_for('admin_alerts') }}" class="btn btn-info">
+                            View Alert History
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

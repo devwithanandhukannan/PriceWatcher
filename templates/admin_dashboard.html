@@ -1,0 +1,195 @@
+{% extends "admin_base.html" %}
+{% block content %}
+
+<style>
+  /* Admin inline styles (scoped to header and cards) */
+  :root {
+    --admin-primary: #6366f1;
+    --admin-secondary: #8b5cf6;
+    --admin-success: #10b981;
+    --admin-danger: #ef4444;
+    --border: #e2e8f0;
+    --card: #ffffff;
+    --text: #1e293b;
+    --muted: #64748b;
+  }
+
+  /* Header */
+  .admin-header {
+    background: linear-gradient(135deg, var(--admin-primary), var(--admin-secondary));
+    padding: 2rem 0;
+    margin-bottom: 2rem;
+    position: relative;
+    overflow: hidden;
+  }
+  .admin-header::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.05'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+    animation: float 20s linear infinite;
+  }
+  .admin-header h2 {
+    color: #fff;
+    font-weight: 700;
+    font-size: 2.2rem;
+    margin: 0;
+    position: relative;
+    z-index: 1;
+  }
+  .admin-header .subtitle {
+    color: rgba(255,255,255,.92);
+    position: relative;
+    z-index: 1;
+    margin-top: .35rem;
+  }
+  @keyframes float {
+    0% { transform: translate(0,0) rotate(0); }
+    100% { transform: translate(-100px,-100px) rotate(360deg); }
+  }
+
+  /* Cards */
+  .dashboard-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 2rem;
+    height: 100%;
+    transition: all .3s cubic-bezier(.4,0,.2,1);
+    position: relative;
+    overflow: hidden;
+  }
+  .dashboard-card::before {
+    content: "";
+    position: absolute;
+    left: 0; right: 0; top: 0;
+    height: 4px;
+    background: linear-gradient(90deg, var(--admin-primary), var(--admin-secondary));
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform .3s ease;
+  }
+  .dashboard-card:hover {
+    transform: translateY(-8px);
+    box-shadow: 0 20px 25px -5px rgba(0,0,0,.1), 0 8px 10px -6px rgba(0,0,0,.1);
+  }
+  .dashboard-card:hover::before { transform: scaleX(1); }
+
+  .card-icon {
+    width: 80px; height: 80px;
+    margin: 0 auto 1.25rem;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 20px;
+  }
+  .card-icon i {
+    font-size: 2rem; color: #fff;
+    filter: drop-shadow(2px 2px 4px rgba(0,0,0,.12));
+  }
+  .card-icon.primary { background: linear-gradient(135deg, #667eea, #764ba2); }
+  .card-icon.success { background: linear-gradient(135deg, #10b981, #059669); }
+  .card-icon.danger  { background: linear-gradient(135deg, #ef4444, #dc2626); }
+
+  .dashboard-card h5 { font-weight: 600; color: var(--text); margin-bottom: .5rem; }
+  .dashboard-card p  { color: var(--muted); font-size: .95rem; margin-bottom: 1.25rem; }
+
+  /* Buttons */
+  .btn-outline-primary { color: var(--admin-primary); border: 2px solid var(--admin-primary); }
+  .btn-outline-primary:hover {
+    background: var(--admin-primary); color: #fff;
+    transform: translateY(-2px);
+    box-shadow: 0 10px 20px rgba(99,102,241,.25);
+  }
+  .btn-outline-success { color: var(--admin-success); border: 2px solid var(--admin-success); }
+  .btn-outline-success:hover {
+    background: var(--admin-success); color: #fff;
+    transform: translateY(-2px);
+    box-shadow: 0 10px 20px rgba(16,185,129,.25);
+  }
+  .btn-outline-danger { color: var(--admin-danger); border: 2px solid var(--admin-danger); }
+  .btn-outline-danger:hover {
+    background: var(--admin-danger); color: #fff;
+    transform: translateY(-2px);
+    box-shadow: 0 10px 20px rgba(239,68,68,.25);
+  }
+
+  /* Hover tooltip via data-tooltip */
+  .dashboard-card[data-tooltip]::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    bottom: 100%; left: 50%;
+    transform: translate(-50%, -8px);
+    background: #111827; color: #fff;
+    padding: .35rem .6rem; border-radius: 6px;
+    font-size: .8rem; white-space: nowrap;
+    opacity: 0; pointer-events: none; transition: opacity .2s ease;
+  }
+  .dashboard-card[data-tooltip]:hover::after { opacity: 1; }
+
+  /* Responsive tweaks */
+  @media (max-width: 768px) {
+    .dashboard-card { margin-bottom: 1rem; }
+    .card-icon { width: 64px; height: 64px; }
+    .card-icon i { font-size: 1.5rem; }
+    .admin-header h2 { font-size: 1.8rem; }
+  }
+</style>
+
+<!-- Admin Header Section -->
+<div class="admin-header">
+  <div class="container">
+    <h2 class="text-center mb-0">Admin Dashboard</h2>
+    <p class="subtitle text-center">Welcome back, Administrator</p>
+  </div>
+</div>
+
+<!-- Main Action Cards -->
+<div class="container py-3">
+  <div class="row">
+    <div class="col-lg-4 col-md-6 mb-4">
+      <div class="dashboard-card" data-tooltip="Manage all registered users">
+        <div class="card-icon primary">
+          <i class="bi bi-people"></i>
+        </div>
+        <h5 class="text-center">Manage Users</h5>
+        <p class="text-center">View and manage all registered users, check activity logs, and handle user permissions</p>
+        <div class="text-center">
+          <a href="{{ url_for('admin_logs') }}" class="btn btn-outline-primary">
+            View Users <i class="bi bi-arrow-right ms-1"></i>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4 col-md-6 mb-4">
+      <div class="dashboard-card" data-tooltip="Send notifications to users">
+        <div class="card-icon success">
+          <i class="bi bi-bell"></i>
+        </div>
+        <h5 class="text-center">Send Notifications</h5>
+        <p class="text-center">Broadcast important deals, alerts, and updates to all users or specific groups</p>
+        <div class="text-center">
+          <a href="{{ url_for('admin_notify') }}" class="btn btn-outline-success">
+            Send Now <i class="bi bi-send ms-1"></i>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4 col-md-6 mb-4">
+      <div class="dashboard-card" data-tooltip="View detailed reports">
+        <div class="card-icon danger">
+          <i class="bi bi-graph-up"></i>
+        </div>
+        <h5 class="text-center">Analytics & Reports</h5>
+        <p class="text-center">Track usage statistics, monitor system performance, and generate detailed reports</p>
+        <div class="text-center">
+          <a href="{{ url_for('reports') }}" class="btn btn-outline-danger">
+            View Reports <i class="bi bi-bar-chart ms-1"></i>
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}

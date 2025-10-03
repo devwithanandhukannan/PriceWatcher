@@ -1,0 +1,224 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+<!-- Hero Section -->
+<section class="bg-primary text-white text-center py-5">
+  <div class="container">
+    <h1 class="display-4 fw-bold">Track Prices. Save Money. Stay Notified!</h1>
+    <p class="lead">NotiCart helps you find the best deals from top e-commerce sites.</p>
+    <a href="{{ url_for('register') }}" class="btn btn-light btn-lg mt-3">Get Started</a>
+  </div>
+</section>
+
+<!-- Features Section -->
+<section class="py-5 text-center">
+  <div class="container">
+    <h2 class="mb-4">Features</h2>
+    <div class="row">
+      <div class="col-md-3">
+        <i class="bi bi-bell display-4 text-primary"></i>
+        <h5 class="mt-2">Smart Notifications</h5>
+        <p>Get alerts when product prices drop.</p>
+      </div>
+      <div class="col-md-3">
+        <i class="bi bi-graph-up display-4 text-primary"></i>
+        <h5 class="mt-2">Track Products</h5>
+        <p>Monitor products across multiple sites.</p>
+      </div>
+      <div class="col-md-3">
+        <i class="bi bi-clock-history display-4 text-primary"></i>
+        <h5 class="mt-2">Price History</h5>
+        <p>See past price trends and patterns.</p>
+      </div>
+      <div class="col-md-3">
+        <i class="bi bi-star display-4 text-primary"></i>
+        <h5 class="mt-2">Wishlist & Deals</h5>
+        <p>Save favorites and discover hot deals.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Plans Section -->
+<section class="bg-light py-5">
+  <div class="container text-center">
+    <h2 class="mb-4">Choose Your Plan</h2>
+    <div class="row">
+      <div class="col-md-6">
+        <div class="card shadow-sm">
+          <div class="card-body">
+            <h4 class="card-title">Free Plan</h4>
+            <p>Track up to 3 products</p>
+            <h3 class="text-primary">₹0</h3>
+            <a href="{{ url_for('register') }}" class="btn btn-primary">Start Free</a>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="card shadow-sm">
+          <div class="card-body">
+            <h4 class="card-title">Premium Plan</h4>
+            <p>Track up to 20 products + priority alerts</p>
+            <h3 class="text-primary">₹199/month</h3>
+            <a href="{{ url_for('register') }}" class="btn btn-success">Go Premium</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Deals of the Day -->
+<!-- Deals Section with CSS Placeholders -->
+<section class="py-5 text-center deals-section">
+  <div class="container">
+    <h2 class="mb-4">Deals of the Day</h2>
+    <div class="row">
+      <div class="col-md-4">
+        <div class="card shadow-sm deal-card">
+          <div class="card-img-placeholder laptop-deal">
+            <i class="bi bi-laptop display-1"></i>
+          </div>
+          <div class="card-body">
+            <h5 class="card-title">Amazon Laptop Offer</h5>
+            <p class="card-text">Save 20% on top brands today.</p>
+            <span class="badge bg-danger">20% OFF</span>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="card shadow-sm deal-card">
+          <div class="card-img-placeholder mobile-deal">
+            <i class="bi bi-phone display-1"></i>
+          </div>
+          <div class="card-body">
+            <h5 class="card-title">Flipkart Mobile Sale</h5>
+            <p class="card-text">Latest smartphones at best prices.</p>
+            <span class="badge bg-danger">30% OFF</span>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="card shadow-sm deal-card">
+          <div class="card-img-placeholder fashion-deal">
+            <i class="bi bi-bag-heart display-1"></i>
+          </div>
+          <div class="card-body">
+            <h5 class="card-title">Myntra Fashion Discount</h5>
+            <p class="card-text">Flat 30% off on clothing & accessories.</p>
+            <span class="badge bg-danger">30% OFF</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+html
+<!-- Testimonial Section -->
+<section class="py-5 bg-light">
+  <div class="container">
+    <h2 class="text-center mb-5">What Our Users Say</h2>
+    <div class="row g-4">
+
+      <!-- Testimonial 1 -->
+      <div class="col-md-3 col-sm-6">
+        <div class="card shadow-sm border-0 h-100">
+          <div class="card-body text-center">
+            <img src="https://randomuser.me/api/portraits/women/44.jpg" 
+                 class="rounded-circle mb-3" width="100" height="100" alt="User 1">
+            <h5 class="card-title">Athira</h5>
+            <p class="card-text text-muted">"This app made price tracking so simple! Highly recommended."</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Testimonial 2 -->
+      <div class="col-md-3 col-sm-6">
+        <div class="card shadow-sm border-0 h-100">
+          <div class="card-body text-center">
+            <img src="https://randomuser.me/api/portraits/men/46.jpg" 
+                 class="rounded-circle mb-3" width="100" height="100" alt="User 2">
+            <h5 class="card-title">Rahul</h5>
+            <p class="card-text text-muted">"Clean UI, easy to use, and very reliable notifications."</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Testimonial 3 -->
+      <div class="col-md-3 col-sm-6">
+        <div class="card shadow-sm border-0 h-100">
+          <div class="card-body text-center">
+            <img src="https://randomuser.me/api/portraits/women/65.jpg" 
+                 class="rounded-circle mb-3" width="100" height="100" alt="User 3">
+            <h5 class="card-title">Neha</h5>
+            <p class="card-text text-muted">"Helped me save money by tracking discounts automatically."</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Testimonial 4 -->
+      <div class="col-md-3 col-sm-6">
+        <div class="card shadow-sm border-0 h-100">
+          <div class="card-body text-center">
+            <img src="https://randomuser.me/api/portraits/men/33.jpg" 
+                 class="rounded-circle mb-3" width="100" height="100" alt="User 4">
+            <h5 class="card-title">Arjun</h5>
+            <p class="card-text text-muted">"Great support team and smooth experience throughout."</p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+
+<!-- FAQ Section -->
+<section class="bg-light py-5">
+  <div class="container">
+    <h2 class="text-center mb-4">Frequently Asked Questions</h2>
+    <div class="accordion" id="faqAccordion">
+      <div class="accordion-item">
+        <h2 class="accordion-header" id="faq1">
+          <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#collapse1">
+            How does NotiCart work?
+          </button>
+        </h2>
+        <div id="collapse1" class="accordion-collapse collapse show" data-bs-parent="#faqAccordion">
+          <div class="accordion-body">
+            You add product links, and NotiCart tracks price changes for you.
+          </div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h2 class="accordion-header" id="faq2">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse2">
+            Do I need to keep the app open?
+          </button>
+        </h2>
+        <div id="collapse2" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
+          <div class="accordion-body">
+            No, tracking happens automatically in the background.
+          </div>
+        </div>
+      </div>
+      <div class="accordion-item">
+        <h2 class="accordion-header" id="faq3">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapse3">
+            Which websites are supported?
+          </button>
+        </h2>
+        <div id="collapse3" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
+          <div class="accordion-body">
+            Currently Amazon, Flipkart, and Myntra. More sites coming soon!
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+{% endblock %}

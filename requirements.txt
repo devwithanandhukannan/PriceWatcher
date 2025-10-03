@@ -1,0 +1,10 @@
+flask
+flask-sqlalchemy
+flask-login
+python-dotenv
+werkzeug
+requests
+bs4
+Flask-Mail
+selenium
+webdriver-manager
