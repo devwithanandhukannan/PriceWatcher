@@ -5,14 +5,10 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from flask_mail import Mail, Message
 from dotenv import load_dotenv
 import time
-from sqlalchemy import func, and_, desc
+from sqlalchemy import func, and_, desc, text
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, and_, desc
-from datetime import datetime, timedelta
 from models import db, User, Product, AdminLog, PriceAlert 
-
-# UPDATED import - change this line
 from utils import fetch_price, check_price_changes, batch_check_price_changes
 
 # ------------------ LOAD ENV ------------------
@@ -41,8 +37,7 @@ def log_admin_action(action, user_email=None, details=None):
     except Exception as e:
         print(f"Error logging admin action: {e}")
 
-        
-
+# ------------------ DATABASE MANAGEMENT ------------------
 @app.route("/recreate_db")
 def recreate_db():
     """⚠️ WARNING: This will delete all data and recreate the database"""
@@ -70,8 +65,6 @@ def recreate_db():
 def update_db():
     """One-time route to add new columns to existing database"""
     try:
-        from sqlalchemy import text
-        
         # Check if columns already exist
         result = db.engine.execute(text("PRAGMA table_info(product)"))
         columns = [row[1] for row in result]
@@ -112,7 +105,7 @@ app.config['MAIL_PASSWORD'] = os.getenv("MAIL_PASSWORD")
 
 mail = Mail(app)
 
-# ------------------ ROUTES ------------------
+# ------------------ PUBLIC ROUTES ------------------
 @app.route("/")
 def home():
     return render_template("home.html")
@@ -121,7 +114,7 @@ def home():
 def about():
     return render_template("about.html")
 
-# ---------- AUTH ---------- (keep all auth routes the same)
+# ------------------ AUTH ROUTES ------------------
 @app.route("/register", methods=["GET", "POST"])
 def register():
     if request.method == "POST":
@@ -174,7 +167,7 @@ def logout():
     logout_user()
     return redirect(url_for("home"))
 
-# ---------- DASHBOARD ----------
+# ------------------ USER DASHBOARD ------------------
 @app.route("/dashboard")
 @login_required
 def dashboard():
@@ -216,51 +209,77 @@ def notifications():
     if not products:
         flash("No products being tracked. Add some products first!", "info")
         return render_template("notifications.html", price_drops=[], target_reached=[], all_products=[])
-    
+
     print(f"\n{'='*50}")
     print(f"Checking price changes for user: {current_user.email}")
     print(f"Total products to check: {len(products)}")
     print(f"{'='*50}\n")
-    
+
     # Check all products for price changes
     all_results = batch_check_price_changes(products, db.session, delay=3)
-    
+
     # Separate into different categories
     price_drops = []
     target_reached = []
     price_increases = []
     all_product_status = []
-    
+
     email_sent_count = 0
-    
+
     for result in all_results:
         if result:
             all_product_status.append(result)
-            
-            # Send email for price drops (any price drop, not just target)
+
+            # PRICE DROP
             if result["price_dropped"]:
                 price_drops.append(result)
                 try:
                     send_price_drop_email(current_user.email, result)
+
+                    # 🔹 Log to DB
+                    alert = PriceAlert(
+                        product_id=result["id"],
+                        user_id=current_user.id,
+                        old_price=result.get("previous_price"),
+                        new_price=result["current_price"],
+                        alert_type="price_drop",
+                        email_sent=True
+                    )
+                    db.session.add(alert)
+                    db.session.commit()
+
                     email_sent_count += 1
-                    print(f"Price drop email sent for {result['name']}")
+                    print(f"✅ Price drop email sent for {result['name']}")
                 except Exception as e:
-                    print(f"Error sending email for {result['name']}: {e}")
-            
-            # Also track if target is reached
+                    print(f"❌ Error sending email for {result['name']}: {e}")
+
+            # TARGET REACHED
             if result["reached_target"]:
                 target_reached.append(result)
-                if not result["price_dropped"]:  # Don't send duplicate email
+                if not result["price_dropped"]:  # avoid duplicate logging
                     try:
                         send_target_reached_email(current_user.email, result)
+
+                        # 🔹 Log to DB
+                        alert = PriceAlert(
+                            product_id=result["id"],
+                            user_id=current_user.id,
+                            old_price=result.get("previous_price"),
+                            new_price=result["current_price"],
+                            alert_type="target_reached",
+                            email_sent=True
+                        )
+                        db.session.add(alert)
+                        db.session.commit()
+
                         email_sent_count += 1
-                        print(f"Target reached email sent for {result['name']}")
+                        print(f"✅ Target reached email sent for {result['name']}")
                     except Exception as e:
-                        print(f"Error sending target email for {result['name']}: {e}")
-            
+                        print(f"❌ Error sending target email for {result['name']}: {e}")
+
             if result["price_increased"]:
                 price_increases.append(result)
-    
+
     # Summary messages
     if price_drops:
         flash(f"🎉 {len(price_drops)} product(s) dropped in price!", "success")
@@ -271,11 +290,13 @@ def notifications():
     if not price_drops and not target_reached:
         flash("No price drops detected this time. Keep monitoring!", "info")
 
-    return render_template("notifications.html", 
-                         price_drops=price_drops,
-                         target_reached=target_reached,
-                         price_increases=price_increases,
-                         all_products=all_product_status)
+    return render_template(
+        "notifications.html",
+        price_drops=price_drops,
+        target_reached=target_reached,
+        price_increases=price_increases,
+        all_products=all_product_status
+    )
 
 @app.route("/check_single_product/<int:product_id>")
 @login_required
@@ -287,16 +308,60 @@ def check_single_product(product_id):
         flash("Product not found!", "danger")
         return redirect(url_for("trackingdetails"))
     
-    # UPDATED function call
     result = check_price_changes(product, db.session)
     
     if result and result["price_dropped"]:
         flash(f"Price drop detected for {product.name}! New price: ₹{result['current_price']}", "success")
+        
+        # 🔹 Log to database
         try:
+            alert = PriceAlert(
+                product_id=product.id,
+                user_id=current_user.id,
+                old_price=result.get("previous_price"),
+                new_price=result["current_price"],
+                alert_type="price_drop",
+                email_sent=False
+            )
+            db.session.add(alert)
+            db.session.commit()
+            
+            # Send email
             send_price_drop_email(current_user.email, result)
+            alert.email_sent = True
+            db.session.commit()
             flash("Email notification sent!", "success")
+            
         except Exception as e:
+            print(f"Error logging/sending price alert: {e}")
             flash(f"Could not send email: {e}", "warning")
+            
+    elif result and result["reached_target"]:
+        flash(f"Target price reached for {product.name}! Current price: ₹{result['current_price']}", "success")
+        
+        # 🔹 Log to database
+        try:
+            alert = PriceAlert(
+                product_id=product.id,
+                user_id=current_user.id,
+                old_price=result.get("previous_price"),
+                new_price=result["current_price"],
+                alert_type="target_reached",
+                email_sent=False
+            )
+            db.session.add(alert)
+            db.session.commit()
+            
+            # Send email
+            send_target_reached_email(current_user.email, result)
+            alert.email_sent = True
+            db.session.commit()
+            flash("Email notification sent!", "success")
+            
+        except Exception as e:
+            print(f"Error logging/sending target alert: {e}")
+            flash(f"Could not send email: {e}", "warning")
+            
     elif result:
         flash(f"Price checked for {product.name}. Current price: ₹{result['current_price']}", "info")
     else:
@@ -304,7 +369,290 @@ def check_single_product(product_id):
     
     return redirect(url_for("trackingdetails"))
 
-# ---------- ADMIN ---------- (keep all admin routes the same)
+# ------------------ ADMIN ROUTES ------------------
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login():
+    if request.method == "POST":
+        email = request.form["email"]
+        password = request.form["password"]
+        if email == os.getenv("ADMIN_EMAIL") and password == os.getenv("ADMIN_PASSWORD"):
+            session["admin"] = True
+            log_admin_action("Admin logged in", user_email=email)
+            return redirect(url_for("admin_dashboard"))
+        else:
+            log_admin_action("Failed admin login attempt", user_email=email)
+            flash("Invalid credentials", "danger")
+    return render_template("admin_login.html")
+
+@app.route("/admin/dashboard")
+def admin_dashboard():
+    if not session.get("admin"):
+        flash("Unauthorized access!", "danger")
+        return redirect(url_for("admin_login"))
+    
+    try:
+        # Get current date ranges
+        now = datetime.utcnow()
+        today_start = datetime(now.year, now.month, now.day)
+        week_ago = now - timedelta(days=7)
+        month_ago = now - timedelta(days=30)
+        
+        # User Statistics
+        total_users = User.query.count()
+        users_today = User.query.filter(User.created_at >= today_start).count()
+        users_this_week = User.query.filter(User.created_at >= week_ago).count()
+        users_this_month = User.query.filter(User.created_at >= month_ago).count()
+        
+        # Product Statistics
+        total_products = Product.query.count()
+        products_today = Product.query.filter(Product.created_at >= today_start).count()
+        products_this_week = Product.query.filter(Product.created_at >= week_ago).count()
+        products_this_month = Product.query.filter(Product.created_at >= month_ago).count()
+        
+        # Price Alert Statistics
+        total_alerts = PriceAlert.query.count()
+        alerts_today = PriceAlert.query.filter(PriceAlert.created_at >= today_start).count()
+        alerts_this_week = PriceAlert.query.filter(PriceAlert.created_at >= week_ago).count()
+        
+        # Recent Activity
+        recent_users = User.query.order_by(desc(User.created_at)).limit(5).all()
+        recent_products = Product.query.order_by(desc(Product.created_at)).limit(5).all()
+        recent_alerts = PriceAlert.query.order_by(desc(PriceAlert.created_at)).limit(5).all()
+        
+        # Top Users (by number of products tracked)
+        top_users = db.session.query(
+            User.email,
+            func.count(Product.id).label('product_count')
+        ).join(Product).group_by(User.id).order_by(desc('product_count')).limit(5).all()
+        
+        # System Health
+        products_with_errors = Product.query.filter(Product.last_checked_price.is_(None)).count()
+        active_trackers = Product.query.filter(Product.last_checked_price.isnot(None)).count()
+        
+        stats = {
+            'users': {
+                'total': total_users,
+                'today': users_today,
+                'week': users_this_week,
+                'month': users_this_month
+            },
+            'products': {
+                'total': total_products,
+                'today': products_today,
+                'week': products_this_week,
+                'month': products_this_month
+            },
+            'alerts': {
+                'total': total_alerts,
+                'today': alerts_today,
+                'week': alerts_this_week
+            },
+            'system': {
+                'active_trackers': active_trackers,
+                'error_trackers': products_with_errors,
+                'health_percentage': round((active_trackers / total_products * 100) if total_products > 0 else 0, 1)
+            }
+        }
+        
+        log_admin_action("Accessed admin dashboard")
+        
+        return render_template("admin_dashboard.html", 
+                             stats=stats,
+                             recent_users=recent_users,
+                             recent_products=recent_products,
+                             recent_alerts=recent_alerts,
+                             top_users=top_users)
+                             
+    except Exception as e:
+        flash(f"Error loading dashboard: {str(e)}", "danger")
+        return render_template("admin_dashboard.html", stats={})
+
+@app.route("/admin/users")
+def admin_users():
+    """View and manage users"""
+    if not session.get("admin"):
+        return redirect(url_for("admin_login"))
+    
+    try:
+        users = User.query.order_by(desc(User.created_at)).all()
+        
+        # Add product count for each user
+        users_data = []
+        for user in users:
+            product_count = Product.query.filter_by(user_id=user.id).count()
+            alert_count = PriceAlert.query.filter_by(user_id=user.id).count()
+            users_data.append({
+                'user': user,
+                'product_count': product_count,
+                'alert_count': alert_count
+            })
+        
+        log_admin_action("Viewed user management")
+        
+        return render_template("admin_users.html", users_data=users_data)
+        
+    except Exception as e:
+        flash(f"Error loading users: {str(e)}", "danger")
+        return redirect(url_for("admin_dashboard"))
+
+@app.route("/admin/products")
+def admin_products():
+    """View all tracked products"""
+    if not session.get("admin"):
+        return redirect(url_for("admin_login"))
+    
+    try:
+        products = db.session.query(Product, User.email).join(User).order_by(desc(Product.created_at)).all()
+        
+        log_admin_action("Viewed product management")
+        
+        return render_template("admin_products.html", products=products)
+        
+    except Exception as e:
+        flash(f"Error loading products: {str(e)}", "danger")
+        return redirect(url_for("admin_dashboard"))
+
+@app.route("/admin/alerts")
+def admin_alerts():
+    """View price alerts history"""
+    if not session.get("admin"):
+        return redirect(url_for("admin_login"))
+    
+    try:
+        alerts = db.session.query(PriceAlert, Product.name, User.email).join(
+            Product, PriceAlert.product_id == Product.id
+        ).join(
+            User, PriceAlert.user_id == User.id
+        ).order_by(desc(PriceAlert.created_at)).limit(100).all()
+        
+        log_admin_action("Viewed price alerts")
+        
+        return render_template("admin_alerts.html", alerts=alerts)
+        
+    except Exception as e:
+        flash(f"Error loading alerts: {str(e)}", "danger")
+        return redirect(url_for("admin_dashboard"))
+
+@app.route("/admin/logs")
+def admin_logs():
+    if "admin" not in session:
+        return redirect(url_for("admin_login"))
+    
+    try:
+        # Get recent admin logs
+        logs = AdminLog.query.order_by(desc(AdminLog.timestamp)).limit(50).all()
+        
+        # Format logs for display
+        formatted_logs = []
+        for log in logs:
+            formatted_logs.append({
+                "time": log.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
+                "action": log.action,
+                "user": log.user_email or "System",
+                "ip": log.ip_address,
+                "details": log.details
+            })
+        
+        log_admin_action("Viewed admin logs")
+        
+        return render_template("admin_logs.html", logs=formatted_logs)
+        
+    except Exception as e:
+        flash(f"Error loading logs: {str(e)}", "danger")
+        return render_template("admin_logs.html", logs=[])
+
+@app.route("/reports")
+def reports():
+    if not session.get("admin"):
+        flash("Unauthorized access!", "danger")
+        return redirect(url_for("admin_login"))
+    
+    try:
+        # 🔹 FIXED: Use datetime instead of date for better comparison
+        now = datetime.utcnow()
+        today_start = datetime(now.year, now.month, now.day)
+        week_ago = now - timedelta(days=7)
+        
+        reports_data = []
+        
+        # User Registration Report
+        new_users_today = User.query.filter(User.created_at >= today_start).count()
+        new_users_week = User.query.filter(User.created_at >= week_ago).count()
+        reports_data.append({
+            "id": 1,
+            "title": "User Registrations",
+            "details": f"{new_users_today} users registered today, {new_users_week} this week"
+        })
+        
+        # Product Tracking Report
+        new_products_today = Product.query.filter(Product.created_at >= today_start).count()
+        new_products_week = Product.query.filter(Product.created_at >= week_ago).count()
+        reports_data.append({
+            "id": 2,
+            "title": "Products Added",
+            "details": f"{new_products_today} products added today, {new_products_week} this week"
+        })
+        
+        # 🔹 FIXED: Price Drop Report - Include ALL alert types with breakdown
+        price_drops_today = PriceAlert.query.filter(
+            PriceAlert.created_at >= today_start
+        ).count()
+        
+        price_drops_week = PriceAlert.query.filter(
+            PriceAlert.created_at >= week_ago
+        ).count()
+        
+        # Get breakdown by type (for this week)
+        alert_breakdown = db.session.query(
+            PriceAlert.alert_type,
+            func.count(PriceAlert.id).label('count')
+        ).filter(
+            PriceAlert.created_at >= week_ago
+        ).group_by(PriceAlert.alert_type).all()
+        
+        breakdown_text = ", ".join([f"{count} {atype}" for atype, count in alert_breakdown]) if alert_breakdown else "none"
+        
+        reports_data.append({
+            "id": 3,
+            "title": "Price Drops Detected",
+            "details": f"{price_drops_today} alerts today, {price_drops_week} this week ({breakdown_text})"
+        })
+        
+        # Email Report
+        emails_sent_today = PriceAlert.query.filter(
+            PriceAlert.created_at >= today_start,
+            PriceAlert.email_sent == True
+        ).count()
+        
+        emails_sent_week = PriceAlert.query.filter(
+            PriceAlert.created_at >= week_ago,
+            PriceAlert.email_sent == True
+        ).count()
+        
+        reports_data.append({
+            "id": 4,
+            "title": "Email Notifications",
+            "details": f"{emails_sent_today} emails sent today, {emails_sent_week} this week"
+        })
+        
+        # System Health Report
+        total_products = Product.query.count()
+        working_trackers = Product.query.filter(Product.last_checked_price.isnot(None)).count()
+        failed_trackers = total_products - working_trackers
+        reports_data.append({
+            "id": 5,
+            "title": "System Health",
+            "details": f"{working_trackers}/{total_products} trackers working, {failed_trackers} failed"
+        })
+        
+        log_admin_action("Viewed reports")
+        
+        return render_template("reports.html", reports=reports_data)
+        
+    except Exception as e:
+        flash(f"Error generating reports: {str(e)}", "danger")
+        return render_template("reports.html", reports=[])
+
 @app.route("/admin/notify", methods=["GET", "POST"])
 def admin_notify():
     if "admin" not in session:
@@ -363,13 +711,13 @@ def admin_notify():
                             send_admin_notification_email(user.email, price_drop_info)
                             notifications_sent += 1
                             
-                            # Log price alert
+                            # 🔹 FIXED: Changed alert_type to 'price_drop' so it counts in reports
                             alert = PriceAlert(
                                 product_id=product.id,
                                 user_id=user.id,
                                 old_price=product.last_checked_price or product.desired_price,
                                 new_price=current_price,
-                                alert_type='admin_notification',
+                                alert_type='price_drop',  # Changed from 'admin_notification'
                                 email_sent=True
                             )
                             db.session.add(alert)
@@ -462,6 +810,177 @@ def admin_notify_results():
     session.pop('notification_results', None)
     
     return render_template("admin_notify_results.html", results=results)
+
+# ------------------ DEBUG ROUTES ------------------
+@app.route("/admin/debug/price_alerts")
+def debug_price_alerts():
+    """Debug route to see all price alerts"""
+    if not session.get("admin"):
+        return "Unauthorized", 403
+    
+    try:
+        # Get count by alert type
+        alert_counts = db.session.query(
+            PriceAlert.alert_type,
+            func.count(PriceAlert.id).label('count')
+        ).group_by(PriceAlert.alert_type).all()
+        
+        # Get recent alerts
+        alerts = PriceAlert.query.order_by(desc(PriceAlert.created_at)).limit(50).all()
+        
+        output = "<html><head><style>"
+        output += "body { font-family: Arial, sans-serif; padding: 20px; background-color: #f5f5f5; }"
+        output += "h1, h2, h3 { color: #333; }"
+        output += "table { border-collapse: collapse; width: 100%; background-color: white; margin: 20px 0; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }"
+        output += "th { background-color: #4CAF50; color: white; padding: 12px; text-align: left; }"
+        output += "td { padding: 10px; border-bottom: 1px solid #ddd; }"
+        output += "tr:hover { background-color: #f5f5f5; }"
+        output += "ul { background-color: white; padding: 20px; margin: 20px 0; border-radius: 5px; }"
+        output += "li { padding: 5px 0; }"
+        output += ".btn { display: inline-block; padding: 10px 20px; background-color: #007bff; color: white; text-decoration: none; border-radius: 5px; margin: 10px 5px; }"
+        output += ".btn:hover { background-color: #0056b3; }"
+        output += "</style></head><body>"
+        
+        output += "<h1>🔍 PriceAlert Debug Information</h1>"
+        output += f"<h2>Total Records: {PriceAlert.query.count()}</h2>"
+        
+        # Show counts by type
+        output += "<h3>Alert Counts by Type:</h3>"
+        output += "<ul>"
+        for alert_type, count in alert_counts:
+            output += f"<li><strong>{alert_type}:</strong> {count}</li>"
+        output += "</ul>"
+        
+        # Show recent alerts table
+        output += "<h3>Recent 50 Alerts:</h3>"
+        output += "<table>"
+        output += "<tr>"
+        output += "<th>ID</th><th>Product ID</th><th>User ID</th><th>Alert Type</th>"
+        output += "<th>Old Price</th><th>New Price</th><th>Created At</th><th>Email Sent</th>"
+        output += "</tr>"
+        
+        for alert in alerts:
+            output += "<tr>"
+            output += f"<td>{alert.id}</td>"
+            output += f"<td>{alert.product_id}</td>"
+            output += f"<td>{alert.user_id}</td>"
+            output += f"<td><strong>{alert.alert_type}</strong></td>"
+            output += f"<td>₹{alert.old_price:.2f if alert.old_price else 'N/A'}</td>"
+            output += f"<td>₹{alert.new_price:.2f if alert.new_price else 'N/A'}</td>"
+            output += f"<td>{alert.created_at.strftime('%Y-%m-%d %H:%M:%S')}</td>"
+            output += f"<td>{'✅ Yes' if alert.email_sent else '❌ No'}</td>"
+            output += "</tr>"
+        
+        output += "</table>"
+        
+        output += "<br><a href='/reports' class='btn'>← Back to Reports</a>"
+        output += "<a href='/admin/dashboard' class='btn'>Admin Dashboard</a>"
+        output += "</body></html>"
+        
+        return output
+        
+    except Exception as e:
+        return f"<h2>Error:</h2><pre>{e}</pre>"
+
+@app.route("/admin/quick_diagnosis")
+def quick_diagnosis():
+    """Quick check of database state"""
+    if not session.get("admin"):
+        return "Unauthorized", 403
+    
+    try:
+        result = db.session.execute(text("""
+            SELECT 
+                alert_type,
+                COUNT(*) as count,
+                DATE(created_at) as date
+            FROM price_alert
+            GROUP BY alert_type, DATE(created_at)
+            ORDER BY created_at DESC
+        """))
+        
+        output = "<html><head><style>"
+        output += "body { font-family: Arial, sans-serif; padding: 20px; background-color: #f5f5f5; }"
+        output += "table { border-collapse: collapse; width: 100%; background-color: white; margin: 20px 0; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }"
+        output += "th { background-color: #4CAF50; color: white; padding: 12px; text-align: left; }"
+        output += "td { padding: 10px; border-bottom: 1px solid #ddd; }"
+        output += "tr:hover { background-color: #f5f5f5; }"
+        output += ".btn { display: inline-block; padding: 10px 20px; background-color: #007bff; color: white; text-decoration: none; border-radius: 5px; margin: 10px 5px; }"
+        output += "</style></head><body>"
+        
+        output += "<h2>📊 PriceAlert Summary by Date and Type</h2>"
+        output += "<table><tr><th>Alert Type</th><th>Count</th><th>Date</th></tr>"
+        
+        for row in result:
+            output += f"<tr><td><strong>{row[0]}</strong></td><td>{row[1]}</td><td>{row[2]}</td></tr>"
+        
+        output += "</table>"
+        
+        total = db.session.execute(text("SELECT COUNT(*) FROM price_alert")).scalar()
+        output += f"<h3>Total Records: {total}</h3>"
+        
+        output += "<a href='/reports' class='btn'>← Back to Reports</a>"
+        output += "<a href='/admin/debug/price_alerts' class='btn'>Detailed View</a>"
+        output += "</body></html>"
+        
+        return output
+        
+    except Exception as e:
+        return f"<h2>Error:</h2><pre>{e}</pre>"
+
+@app.route("/debug/check_url", methods=["POST"])
+@login_required
+def debug_check_url():
+    """Debug route to check what's returned from a URL"""
+    url = request.form.get("url")
+    if url:
+        price = fetch_price(url)
+        return f"Price fetched: {price}"
+    return "No URL provided"
+
+# ------------------ EMAIL FUNCTIONS ------------------
+def send_price_drop_email(user_email, result):
+    """Send email notification for any price drop"""
+    with app.app_context():
+        if result.get("is_first_check", False):
+            subject = f"📊 Price Tracking Started: {result['name']}"
+            body_text = f"Started tracking {result['name']} at ₹{result['current_price']:.2f}"
+        else:
+            subject = f"📉 Price Drop Alert: {result['name']} - Down ₹{result.get('drop_amount', 0):.2f}!"
+            body_text = (
+                f"Great news! The price dropped!\n\n"
+                f"📦 Product: {result['name']}\n"
+                f"📉 Previous Price: ₹{result.get('previous_price', 0):.2f}\n"
+                f"💰 New Price: ₹{result['current_price']:.2f}\n"
+                f"💵 You save: ₹{result.get('drop_amount', 0):.2f} ({result.get('drop_percentage', 0):.1f}% off!)\n"
+                f"🎯 Your target: ₹{result['desired_price']:.2f}\n"
+                f"\n🛒 Check it out: {result['url']}"
+            )
+        
+        msg = Message(
+            subject=subject,
+            sender=app.config['MAIL_USERNAME'],
+            recipients=[user_email],
+            body=body_text
+        )
+        mail.send(msg)
+
+def send_target_reached_email(user_email, result):
+    """Send email when target price is reached"""
+    with app.app_context():
+        msg = Message(
+            subject=f"🎯 Target Reached: {result['name']} - Buy Now!",
+            sender=app.config['MAIL_USERNAME'],
+            recipients=[user_email],
+            body=(
+                f"Your target price has been reached!\n\n"
+                f"📦 Product: {result['name']}\n"
+                f"💰 Current Price: ₹{result['current_price']:.2f}\n"
+                f"🎯 Your Target: ₹{result['desired_price']:.2f}\n"
+                f"\n🛒 Buy now: {result['url']}"
+            )
+        )
+        mail.send(msg)
 
 def send_admin_notification_email(user_email, price_drop_info):
     """Send bulk notification email from admin"""
@@ -565,319 +1084,7 @@ Happy Shopping!
         
         mail.send(msg)
 
-@app.route("/admin/products")
-def admin_products():
-    """View all tracked products"""
-    if not session.get("admin"):
-        return redirect(url_for("admin_login"))
-    
-    try:
-        products = db.session.query(Product, User.email).join(User).order_by(desc(Product.created_at)).all()
-        
-        log_admin_action("Viewed product management")
-        
-        return render_template("admin_products.html", products=products)
-        
-    except Exception as e:
-        flash(f"Error loading products: {str(e)}", "danger")
-        return redirect(url_for("admin_dashboard"))
-
-@app.route("/reports")
-def reports():
-    if not session.get("admin"):
-        flash("Unauthorized access!", "danger")
-        return redirect(url_for("admin_login"))
-    
-    try:
-        # Date ranges
-        today = datetime.now().date()
-        week_ago = today - timedelta(days=7)
-        month_ago = today - timedelta(days=30)
-        
-        # Generate dynamic reports
-        reports_data = []
-        
-        # User Registration Report
-        new_users_today = User.query.filter(func.date(User.created_at) == today).count()
-        new_users_week = User.query.filter(User.created_at >= week_ago).count()
-        reports_data.append({
-            "id": 1,
-            "title": "User Registrations",
-            "details": f"{new_users_today} users registered today, {new_users_week} this week"
-        })
-        
-        # Product Tracking Report
-        new_products_today = Product.query.filter(func.date(Product.created_at) == today).count()
-        new_products_week = Product.query.filter(Product.created_at >= week_ago).count()
-        reports_data.append({
-            "id": 2,
-            "title": "Products Added",
-            "details": f"{new_products_today} products added today, {new_products_week} this week"
-        })
-        
-        # Price Drop Report
-        price_drops_today = PriceAlert.query.filter(
-            and_(func.date(PriceAlert.created_at) == today, PriceAlert.alert_type == 'price_drop')
-        ).count()
-        price_drops_week = PriceAlert.query.filter(
-            and_(PriceAlert.created_at >= week_ago, PriceAlert.alert_type == 'price_drop')
-        ).count()
-        reports_data.append({
-            "id": 3,
-            "title": "Price Drops Detected",
-            "details": f"{price_drops_today} price drops today, {price_drops_week} this week"
-        })
-        
-        # Email Report
-        emails_sent_today = PriceAlert.query.filter(
-            and_(func.date(PriceAlert.created_at) == today, PriceAlert.email_sent == True)
-        ).count()
-        emails_sent_week = PriceAlert.query.filter(
-            and_(PriceAlert.created_at >= week_ago, PriceAlert.email_sent == True)
-        ).count()
-        reports_data.append({
-            "id": 4,
-            "title": "Email Notifications",
-            "details": f"{emails_sent_today} emails sent today, {emails_sent_week} this week"
-        })
-        
-        # System Health Report
-        total_products = Product.query.count()
-        working_trackers = Product.query.filter(Product.last_checked_price.isnot(None)).count()
-        failed_trackers = total_products - working_trackers
-        reports_data.append({
-            "id": 5,
-            "title": "System Health",
-            "details": f"{working_trackers}/{total_products} trackers working, {failed_trackers} failed"
-        })
-        
-        log_admin_action("Viewed reports")
-        
-        return render_template("reports.html", reports=reports_data)
-        
-    except Exception as e:
-        flash(f"Error generating reports: {str(e)}", "danger")
-        return render_template("reports.html", reports=[])
-
-@app.route("/admin/alerts")
-def admin_alerts():
-    """View price alerts history"""
-    if not session.get("admin"):
-        return redirect(url_for("admin_login"))
-    
-    try:
-        alerts = db.session.query(PriceAlert, Product.name, User.email).join(
-            Product, PriceAlert.product_id == Product.id
-        ).join(
-            User, PriceAlert.user_id == User.id
-        ).order_by(desc(PriceAlert.created_at)).limit(100).all()
-        
-        log_admin_action("Viewed price alerts")
-        
-        return render_template("admin_alerts.html", alerts=alerts)
-        
-    except Exception as e:
-        flash(f"Error loading alerts: {str(e)}", "danger")
-        return redirect(url_for("admin_dashboard"))
-
-@app.route("/admin/logs")
-def admin_logs():
-    if "admin" not in session:
-        return redirect(url_for("admin_login"))
-    
-    try:
-        # Get recent admin logs
-        logs = AdminLog.query.order_by(desc(AdminLog.timestamp)).limit(50).all()
-        
-        # Format logs for display
-        formatted_logs = []
-        for log in logs:
-            formatted_logs.append({
-                "time": log.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
-                "action": log.action,
-                "user": log.user_email or "System",
-                "ip": log.ip_address,
-                "details": log.details
-            })
-        
-        log_admin_action("Viewed admin logs")
-        print(formatted_logs)
-        return render_template("admin_logs.html", logs=formatted_logs)
-        
-    except Exception as e:
-        flash(f"Error loading logs: {str(e)}", "danger")
-        return render_template("admin_logs.html", logs=[])
-
-
-@app.route("/admin/login", methods=["GET", "POST"])
-def admin_login():
-    if request.method == "POST":
-        email = request.form["email"]
-        password = request.form["password"]
-        if email == os.getenv("ADMIN_EMAIL") and password == os.getenv("ADMIN_PASSWORD"):
-            session["admin"] = True
-            log_admin_action("Admin logged in", user_email=email)
-            return redirect(url_for("admin_dashboard"))
-        else:
-            log_admin_action("Failed admin login attempt", user_email=email)
-            flash("Invalid credentials", "danger")
-    return render_template("admin_login.html")
-
-@app.route("/admin/dashboard")
-def admin_dashboard():
-    if not session.get("admin"):
-        flash("Unauthorized access!", "danger")
-        return redirect(url_for("admin_login"))
-    
-    try:
-        # Get current date ranges
-        today = datetime.now().date()
-        week_ago = today - timedelta(days=7)
-        month_ago = today - timedelta(days=30)
-        
-        # User Statistics
-        total_users = User.query.count()
-        users_today = User.query.filter(func.date(User.created_at) == today).count()
-        users_this_week = User.query.filter(User.created_at >= week_ago).count()
-        users_this_month = User.query.filter(User.created_at >= month_ago).count()
-        
-        # Product Statistics
-        total_products = Product.query.count()
-        products_today = Product.query.filter(func.date(Product.created_at) == today).count()
-        products_this_week = Product.query.filter(Product.created_at >= week_ago).count()
-        products_this_month = Product.query.filter(Product.created_at >= month_ago).count()
-        
-        # Price Alert Statistics
-        total_alerts = PriceAlert.query.count()
-        alerts_today = PriceAlert.query.filter(func.date(PriceAlert.created_at) == today).count()
-        alerts_this_week = PriceAlert.query.filter(PriceAlert.created_at >= week_ago).count()
-        
-        # Recent Activity
-        recent_users = User.query.order_by(desc(User.created_at)).limit(5).all()
-        recent_products = Product.query.order_by(desc(Product.created_at)).limit(5).all()
-        recent_alerts = PriceAlert.query.order_by(desc(PriceAlert.created_at)).limit(5).all()
-        
-        # Top Users (by number of products tracked)
-        top_users = db.session.query(
-            User.email,
-            func.count(Product.id).label('product_count')
-        ).join(Product).group_by(User.id).order_by(desc('product_count')).limit(5).all()
-        
-        # System Health
-        products_with_errors = Product.query.filter(Product.last_checked_price.is_(None)).count()
-        active_trackers = Product.query.filter(Product.last_checked_price.isnot(None)).count()
-        
-        stats = {
-            'users': {
-                'total': total_users,
-                'today': users_today,
-                'week': users_this_week,
-                'month': users_this_month
-            },
-            'products': {
-                'total': total_products,
-                'today': products_today,
-                'week': products_this_week,
-                'month': products_this_month
-            },
-            'alerts': {
-                'total': total_alerts,
-                'today': alerts_today,
-                'week': alerts_this_week
-            },
-            'system': {
-                'active_trackers': active_trackers,
-                'error_trackers': products_with_errors,
-                'health_percentage': round((active_trackers / total_products * 100) if total_products > 0 else 0, 1)
-            }
-        }
-        
-        log_admin_action("Accessed admin dashboard")
-        
-        return render_template("admin_dashboard.html", 
-                             stats=stats,
-                             recent_users=recent_users,
-                             recent_products=recent_products,
-                             recent_alerts=recent_alerts,
-                             top_users=top_users)
-                             
-    except Exception as e:
-        flash(f"Error loading dashboard: {str(e)}", "danger")
-        return render_template("admin_dashboard.html", stats={})
-
-@app.route("/admin/users")
-def admin_users():
-    """View and manage users"""
-    if not session.get("admin"):
-        return redirect(url_for("admin_login"))
-    
-    try:
-        users = User.query.order_by(desc(User.created_at)).all()
-        
-        # Add product count for each user
-        users_data = []
-        for user in users:
-            product_count = Product.query.filter_by(user_id=user.id).count()
-            alert_count = PriceAlert.query.filter_by(user_id=user.id).count()
-            users_data.append({
-                'user': user,
-                'product_count': product_count,
-                'alert_count': alert_count
-            })
-        
-        log_admin_action("Viewed user management")
-        
-        return render_template("admin_users.html", users_data=users_data)
-        
-    except Exception as e:
-        flash(f"Error loading users: {str(e)}", "danger")
-        return redirect(url_for("admin_dashboard"))
-
-# ---------- EMAIL UTILS ----------
-def send_price_drop_email(user_email, result):
-    """Send email notification for any price drop"""
-    with app.app_context():
-        if result.get("is_first_check", False):
-            subject = f"📊 Price Tracking Started: {result['name']}"
-            body_text = f"Started tracking {result['name']} at ₹{result['current_price']:.2f}"
-        else:
-            subject = f"📉 Price Drop Alert: {result['name']} - Down ₹{result.get('drop_amount', 0):.2f}!"
-            body_text = (
-                f"Great news! The price dropped!\n\n"
-                f"📦 Product: {result['name']}\n"
-                f"📉 Previous Price: ₹{result.get('previous_price', 0):.2f}\n"
-                f"💰 New Price: ₹{result['current_price']:.2f}\n"
-                f"💵 You save: ₹{result.get('drop_amount', 0):.2f} ({result.get('drop_percentage', 0):.1f}% off!)\n"
-                f"🎯 Your target: ₹{result['desired_price']:.2f}\n"
-                f"\n🛒 Check it out: {result['url']}"
-            )
-        
-        msg = Message(
-            subject=subject,
-            sender=app.config['MAIL_USERNAME'],
-            recipients=[user_email],
-            body=body_text
-        )
-        mail.send(msg)
-
-def send_target_reached_email(user_email, result):
-    """Send email when target price is reached"""
-    with app.app_context():
-        msg = Message(
-            subject=f"🎯 Target Reached: {result['name']} - Buy Now!",
-            sender=app.config['MAIL_USERNAME'],
-            recipients=[user_email],
-            body=(
-                f"Your target price has been reached!\n\n"
-                f"📦 Product: {result['name']}\n"
-                f"💰 Current Price: ₹{result['current_price']:.2f}\n"
-                f"🎯 Your Target: ₹{result['desired_price']:.2f}\n"
-                f"\n🛒 Buy now: {result['url']}"
-            )
-        )
-        mail.send(msg)
-
-# ---------- TEST EMAIL ----------
+# ------------------ TEST EMAIL ------------------
 @app.route("/send_test_email")
 def send_test_email():
     try:
@@ -892,18 +1099,7 @@ def send_test_email():
     except Exception as e:
         return f"❌ Error sending email: {e}"
 
-# ---------- DEBUG ROUTES ----------
-@app.route("/debug/check_url", methods=["POST"])
-@login_required
-def debug_check_url():
-    """Debug route to check what's returned from a URL"""
-    url = request.form.get("url")
-    if url:
-        price = fetch_price(url)
-        return f"Price fetched: {price}"
-    return "No URL provided"
-
-# ---------- MAIN ----------
+# ------------------ MAIN ------------------
 if __name__ == "__main__":
     with app.app_context():
         db.create_all()

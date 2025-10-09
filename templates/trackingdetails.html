@@ -18,23 +18,29 @@
         </thead>
         <tbody>
           {% for p in products %}
-          <tr>
-            <td>{{ loop.index }}</td>
-            <td class="fw-bold">{{ p.name }}</td>
-            <td>
-              <a href="{{ p.url }}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill">
-                <i class="bi bi-box-arrow-up-right"></i> View
-              </a>
-            </td>
-            <td><span class="badge bg-success fs-6">₹{{ p.desired_price }}</span></td>
-            <td>
-              {% if p.desired_price < 1000 %}
-                <span class="badge bg-info">Low Budget</span>
-              {% else %}
-                <span class="badge bg-warning text-dark">Standard</span>
-              {% endif %}
-            </td>
-          </tr>
+          <tr style="border-bottom: 1px solid #ddd;">
+  <td style="padding: 8px; text-align: center;">{{ loop.index }}</td>
+  <td style="padding: 8px; font-weight: bold;">{{ p.name }}</td>
+  <td style="padding: 8px;">
+    <a href="{{ p.url }}" target="_blank" 
+       style="display: inline-block; padding: 4px 10px; font-size: 0.9rem; color: #0d6efd; border: 1px solid #0d6efd; border-radius: 50px; text-decoration: none;">
+      <span style="margin-right: 4px;">🔗</span> View
+    </a>
+  </td>
+  <td style="padding: 8px;">
+    <span style="background-color: #198754; color: white; font-size: 1rem; padding: 4px 8px; border-radius: 4px;">
+      ₹{{ p.desired_price }}
+    </span>
+  </td>
+  <td style="padding: 8px;">
+    {% if p.desired_price < 1000 %}
+      <span style="background-color: #0dcaf0; color: black; padding: 4px 8px; border-radius: 4px;">Low Budget</span>
+    {% else %}
+      <span style="background-color: #ffc107; color: #212529; padding: 4px 8px; border-radius: 4px;">Standard</span>
+    {% endif %}
+  </td>
+</tr>
+
           {% endfor %}
         </tbody>
       </table>
